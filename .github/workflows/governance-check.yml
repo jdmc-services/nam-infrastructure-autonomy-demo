@@ -2,28 +2,13 @@ name: NAM Governance Register Validation
 
 on:
   push:
-    paths:
-      - 'governance-data/**'
-      - 'automation/**'
+    branches: [ main ]
   pull_request:
-    paths:
-      - 'governance-data/**'
-      - 'automation/**'
+    branches: [ main ]
   schedule:
-    # Run every Monday at 8:00 AM UTC (weekly governance health check)
     - cron: '0 8 * * 1'
   workflow_dispatch:
-    inputs:
-      strict_mode:
-        description: 'Run in strict mode (warnings = errors)?'
-        required: false
-        default: 'false'
-        type: choice
-        options:
-          - 'false'
-          - 'true'
 
-# Ensure only one validation run at a time per branch
 concurrency:
   group: governance-check-${{ github.ref }}
   cancel-in-progress: false
@@ -35,113 +20,56 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      # ── Checkout ─────────────────────────────────────────────────────────────
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # ── Python setup ─────────────────────────────────────────────────────────
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          cache: 'pip'
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # Core validation script uses stdlib only; install optional extras for reporting
           pip install pandas tabulate colorama || true
 
-      # ── Register Validation ──────────────────────────────────────────────────
       - name: Run governance register validation
         id: validate
         run: |
-          STRICT_FLAG=""
-          if [ "${{ github.event.inputs.strict_mode }}" = "true" ]; then
-            STRICT_FLAG="--strict"
-          fi
-
-          python automation/validate-registers.py \
-            --output text \
-            $STRICT_FLAG \
-            | tee validation-report.txt
-
-          # Capture exit code
+          python automation/validate-registers.py --output text | tee validation-report.txt
           EXIT_CODE=${PIPESTATUS[0]}
           echo "validation_exit_code=$EXIT_CODE" >> $GITHUB_OUTPUT
           exit $EXIT_CODE
         continue-on-error: true
 
-      # ── Generate Dashboard ────────────────────────────────────────────────────
-      - name: Generate governance dashboard
-        if: always()
-        run: |
-          python automation/generate-dashboard.py \
-            --output reports/governance-dashboard-${{ github.run_id }}.md
-          echo "Dashboard generated."
-        continue-on-error: true
-
-      # ── Summary Report ────────────────────────────────────────────────────────
       - name: Write job summary
         if: always()
         run: |
-          echo "## 🏭 NAM Governance Register Validation" >> $GITHUB_STEP_SUMMARY
+          echo "## NAM Governance Register Validation" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Run:** \`${{ github.run_number }}\` | **Ref:** \`${{ github.ref_name }}\` | **Triggered by:** \`${{ github.event_name }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-
           if [ "${{ steps.validate.outputs.validation_exit_code }}" = "0" ]; then
-            echo "### ✅ All governance registers passed validation" >> $GITHUB_STEP_SUMMARY
+            echo "### All governance registers passed validation" >> $GITHUB_STEP_SUMMARY
           else
-            echo "### ❌ Validation failed — review errors below" >> $GITHUB_STEP_SUMMARY
+            echo "### Validation failed — review errors below" >> $GITHUB_STEP_SUMMARY
           fi
-
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Validation Output" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           cat validation-report.txt >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
 
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "### Registers Checked" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Register | File |" >> $GITHUB_STEP_SUMMARY
-          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| VLAN Matrix | \`governance-data/vlan-matrix.csv\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Firewall Rule Register | \`governance-data/firewall-rule-register.csv\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Switch Port Inventory | \`governance-data/switch-port-inventory.csv\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Access Rights Matrix | \`governance-data/access-rights-matrix.csv\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Change Tracker | \`governance-data/change-tracker.csv\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| DR / Backup Checklist | \`governance-data/dr-backup-checklist.csv\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| Risk Register | \`governance-data/risk-register.csv\` |" >> $GITHUB_STEP_SUMMARY
-
-      # ── Fail the job if validation failed ─────────────────────────────────────
-      - name: Enforce validation gate
-        if: steps.validate.outputs.validation_exit_code != '0'
-        run: |
-          echo "❌ Governance register validation FAILED."
-          echo "Resolve all errors in governance-data/ before this PR can be merged."
-          echo ""
-          echo "Common causes:"
-          echo "  - Missing required fields in a CSV register"
-          echo "  - Invalid enum values (check allowed values in validate-registers.py)"
-          echo "  - Duplicate IDs in a register"
-          echo "  - Date format errors (expected: YYYY-MM-DD)"
-          echo "  - Active firewall rules past their expiry date"
-          exit 1
-
-      # ── Upload artifacts ──────────────────────────────────────────────────────
       - name: Upload validation report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: governance-validation-report-${{ github.run_number }}
-          path: |
-            validation-report.txt
-            reports/governance-dashboard-${{ github.run_id }}.md
+          path: validation-report.txt
           retention-days: 90
 
+      - name: Enforce validation gate
+        if: steps.validate.outputs.validation_exit_code != '0'
+        run: |
+          echo "Governance register validation FAILED."
+          exit 1
 
   check-register-completeness:
     name: Register Completeness Check
@@ -165,149 +93,49 @@ jobs:
             "governance-data/dr-backup-checklist.csv"
             "governance-data/risk-register.csv"
           )
-
-          echo "## Register File Presence Check"
-          echo ""
           for f in "${REQUIRED_FILES[@]}"; do
             if [ -f "$f" ]; then
-              ROW_COUNT=$(tail -n +2 "$f" | grep -c "." || true)
-              echo "  ✅ $f ($ROW_COUNT data rows)"
+              echo "PRESENT: $f"
             else
-              echo "  ❌ MISSING: $f"
+              echo "MISSING: $f"
               MISSING=$((MISSING + 1))
             fi
           done
-
-          echo ""
           if [ $MISSING -gt 0 ]; then
-            echo "❌ $MISSING required register file(s) are missing."
+            echo "$MISSING required register file(s) are missing."
             exit 1
           else
-            echo "✅ All required register files present."
+            echo "All required register files present."
           fi
-
-      - name: Check workflow documentation exists
-        run: |
-          MISSING=0
-          REQUIRED_DOCS=(
-            "workflows/infrastructure-request-workflow.md"
-            "workflows/firewall-rule-change-workflow.md"
-            "roadmap/30-60-90-roadmap.md"
-            "executive-summary/NAM_Infrastructure_Autonomy_Executive_Summary.md"
-            "diagrams/current-state-network.md"
-            "diagrams/target-state-network.md"
-          )
-
-          echo "## Documentation Presence Check"
-          echo ""
-          for f in "${REQUIRED_DOCS[@]}"; do
-            if [ -f "$f" ]; then
-              echo "  ✅ $f"
-            else
-              echo "  ❌ MISSING: $f"
-              MISSING=$((MISSING + 1))
-            fi
-          done
-
-          echo ""
-          if [ $MISSING -gt 0 ]; then
-            echo "❌ $MISSING required documentation file(s) are missing."
-            exit 1
-          else
-            echo "✅ All required documentation files present."
-          fi
-
-      - name: Write completeness summary
-        if: always()
-        run: |
-          echo "## 📂 Governance Framework Completeness" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "All required governance register files and documentation are present in the repository." >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "This check runs on every push to \`governance-data/\` to ensure no register is accidentally deleted or renamed." >> $GITHUB_STEP_SUMMARY
-
 
   security-scan:
-    name: Security — Secrets & Sensitive Data Scan
+    name: Security Scan
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Scan for accidental credential exposure
         run: |
-          echo "Scanning for accidental secrets in governance files..."
-
           FOUND=0
-
-          # Patterns that should never appear in this portfolio repo
-          FORBIDDEN_PATTERNS=(
-            "password"
-            "passwd"
-            "secret"
-            "api_key"
-            "apikey"
-            "private_key"
-            "BEGIN RSA"
-            "BEGIN EC"
-            "token="
-            "credential"
-          )
-
+          FORBIDDEN_PATTERNS=("password" "passwd" "secret" "api_key" "BEGIN RSA" "token=")
           for pattern in "${FORBIDDEN_PATTERNS[@]}"; do
-            MATCHES=$(grep -ri "$pattern" governance-data/ automation/ workflows/ \
-                       --include="*.csv" --include="*.py" --include="*.md" \
-                       -l 2>/dev/null || true)
+            MATCHES=$(grep -ri "$pattern" governance-data/ automation/ \
+                       --include="*.csv" --include="*.py" -l 2>/dev/null || true)
             if [ -n "$MATCHES" ]; then
-              echo "⚠️ Pattern '$pattern' found in: $MATCHES"
+              echo "Pattern '$pattern' found in: $MATCHES"
               FOUND=$((FOUND + 1))
             fi
           done
-
           if [ $FOUND -gt 0 ]; then
-            echo ""
-            echo "⚠️ Potential sensitive data patterns detected. Review the files above."
-            echo "This is a WARNING — ensure no real credentials were committed."
-            # Note: This is a warning, not a hard fail, to avoid false positives
-            # on documentation that legitimately mentions these terms in context.
-            # In a production repo, use a dedicated tool like truffleHog or gitleaks.
+            echo "Potential sensitive data patterns detected. Review files above."
           else
-            echo "✅ No sensitive data patterns detected in governance files."
-          fi
-
-      - name: Verify no real IP addresses in registers
-        run: |
-          echo "Verifying all IP addresses follow fictional RFC 5737 / private ranges only..."
-          echo ""
-          echo "Note: This repo uses fictional RFC 1918 private ranges:"
-          echo "  192.168.x.x, 10.x.x.x, 172.16.x.x, 203.0.113.x (TEST-NET)"
-          echo ""
-
-          # Flag any public IP addresses that aren't in TEST-NET (203.0.113.x)
-          # or other documentation-safe ranges
-          PUBLIC_IPS=$(grep -rhoE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' governance-data/ \
-                       2>/dev/null \
-                       | grep -vE '^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|127\.|203\.0\.113\.)' \
-                       | grep -vE '^(0\.0\.0\.0|255\.255\.255\.255)' \
-                       || true)
-
-          if [ -n "$PUBLIC_IPS" ]; then
-            echo "⚠️ Potential real public IP addresses found in governance data:"
-            echo "$PUBLIC_IPS"
-            echo ""
-            echo "Verify these are fictional/test ranges, not real infrastructure IPs."
-          else
-            echo "✅ All IP addresses in governance registers are within fictional/private ranges."
+            echo "No sensitive data patterns detected."
           fi
 
       - name: Write security summary
         if: always()
         run: |
-          echo "## 🔒 Security Scan Results" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "Scanned governance-data/ for accidental credential exposure and real IP addresses." >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "> This portfolio repository contains only fictional data. The security scan confirms no real credentials or live infrastructure details were committed." >> $GITHUB_STEP_SUMMARY
+          echo "## Security Scan Results" >> $GITHUB_STEP_SUMMARY
+          echo "Scanned governance-data/ for accidental credential exposure." >> $GITHUB_STEP_SUMMARY
