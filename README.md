@@ -5,6 +5,16 @@
 
 ---
 
+## Start here
+
+**Audience:** Infrastructure leaders, architects, security practitioners and learners. **Status:** Synthetic planning materials and register-validation examples. The scenario does not document a real organization, audit, approved production design or executed recovery test. Lead times and risks below are fictional assumptions.
+
+1. Read the [executive summary](executive-summary/NAM_Infrastructure_Autonomy_Executive_Summary.md).
+2. Compare the [current network](diagrams/current-state-network.md) and [target network](diagrams/target-state-network.md).
+3. Review the [risk register](governance-data/risk-register.csv), then use the documented validation commands below on the included synthetic files.
+
+A validator checks the rules implemented in its code; it does not establish effective segmentation, recoverability, standards conformity or authorization for changes. Framework alignment describes a learning reference, not certification.
+
 ## Overview
 
 This project demonstrates a structured approach to transitioning a North American manufacturing site from **global IT dependency** to **governed regional infrastructure autonomy** — without sacrificing security, compliance, or operational discipline.
@@ -19,15 +29,15 @@ The scenario models a mid-size discrete manufacturing environment (`FictaCorp NA
 |---|---|
 | All LAN/VLAN/firewall changes routed through Global IT | 7–14 day average lead time for routine requests |
 | No documented regional network topology | Single point of failure during global outages |
-| OT and IT networks share switch infrastructure | PCI-DSS and NIST CSF compliance gaps |
-| No formal access rights matrix for regional staff | Audit findings: least privilege violations |
+| OT and IT networks share switch infrastructure | A modeled segmentation concern requiring applicability and control review; no compliance determination |
+| No formal access rights matrix for regional staff | Fictional least-privilege concern; no actual audit finding |
 | DR/Backup validation done informally, annually | Recovery objectives unverified |
 
 ---
 
 ## Solution Framework
 
-This repository provides a complete governance and technical blueprint organized into eight capability domains:
+This repository provides a fictional governance reference and technical planning example organized into eight capability domains:
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -135,7 +145,7 @@ Push any change to `governance-data/` and the `governance-check.yml` workflow wi
 - OT/IT network segmentation (IEC 62443 / NIST SP 800-82 aligned)
 - RBAC design and access rights governance
 - ITIL-aligned change management workflow design
-- DR/backup validation planning and execution
+- DR/backup validation planning; execution requires separate recorded evidence
 - Python scripting for infrastructure data validation
 - GitHub Actions CI/CD for governance automation
 - Executive-level infrastructure reporting
@@ -153,3 +163,16 @@ This portfolio project was developed to demonstrate infrastructure governance, s
 ---
 
 > *Disclaimer: This repository contains no real company data, proprietary systems information, real IP addresses, real credentials, or confidential business information. All scenarios, names, addresses, and configurations are entirely fictional.*
+
+
+## Portfolio exercise and learning connections
+
+Choose one fictional firewall or access-register entry. Explain the business need, trust boundary, owner, permitted access, denied access and rollback requirement. Propose two verification cases; distinguish proposed tests from any tests actually executed. Produce an original architecture decision and short executive recommendation with assumptions and limitations.
+
+Use synthetic data only. Never substitute employer/client diagrams, inventories, accounts, credentials, incidents or nonpublic metrics. Real implementation requires separate authorization and an approved private environment.
+
+- [Technology Fluency](https://jdmc-services.github.io/technology-fluency-30-days/)
+- [Open Technology visual learning demo](https://jdmc-services.github.io/open-technology-learning-lab/demo/)
+- [GitHub portfolio evidence guide](https://jdmc-services.github.io/technology-fluency-30-days/guides/portfolio.html)
+
+Built by JD McClain. Independent educational work. Attribute sources, disclose assistance and do not present this exercise as employment or production deployment experience.
